@@ -54,7 +54,7 @@ Pinjem Aja adalah platform berbasis komunitas yang memungkinkan pengguna meminja
 | 1 | Barang (Item Listing) | Listing barang: kategori, foto, deskripsi, harga, status ketersediaan | Della |
 | 2 | Transaksi Pinjam & Barter | Pengajuan, persetujuan, jadwal ambil-kembali, status transaksi | Nafeeza |
 | 3 | Pencarian & Filter | Pencarian berdasarkan kata kunci, kategori, lokasi kota (termasuk kota terdekat), kondisi barang, rentang harga, pengurutan, dan riwayat pencarian | Joceline |
-| 4 | Profil | Profil pengguna, autentikasi, info pembayaran, dan riwayat transaksi | Khanyfatul |
+| 4 | Profil | Autentikasi berbasis token, profil pengguna (foto, alamat bertingkat, info pembayaran), profil publik, etalase barang saya, dan hapus akun | Khanyfatul |
 | 5 | Chat | Komunikasi teks antarpengguna terkait barang | Fatma |
 
 ### Pembagian Tugas Bersama (Checkpoint 1)
@@ -74,12 +74,14 @@ Pinjem Aja adalah platform berbasis komunitas yang memungkinkan pengguna meminja
 3. Aplikasi Flutter memanggil endpoint tersebut secara asinkron lewat HTTP (`http` dan `pbp_django_auth`), dengan alamat dasar yang diatur di `lib/config/api_config.dart`.
 4. Respons JSON diubah menjadi objek Dart (model) di `lib/features/<modul>/models/`, lalu ditampilkan di halaman Flutter.
 5. Untuk aksi tambah, ubah, dan hapus data, Flutter mengirim request ke endpoint yang sesuai. Perubahan langsung tersimpan di database Django, sehingga data di aplikasi mobile dan situs web selalu sama.
-6. Endpoint yang butuh login (misalnya tambah barang, transaksi, profil pribadi, riwayat pencarian, dan chat) memakai autentikasi sesi Django lewat `pbp_django_auth`.
+6. Endpoint yang butuh login (misalnya tambah barang, transaksi, profil pribadi, riwayat pencarian, dan chat) memakai header `Authorization: Token <token>`. Token didapat dari login atau registrasi lewat `AuthService`, disimpan di `TokenStore`, dan dikirim oleh service Flutter. Respons `401` membersihkan token dan mengarahkan pengguna ke halaman login.
 
 ## Konvensi API (untuk semua modul)
 
 - **Format respons JSON seragam:** `{"status": true/false, "message": "...", ...}`. Kalau validasi gagal, tambahkan `"errors": {"field": ["pesan"]}` dengan status HTTP 400.
-- **Autentikasi:** session cookie Django. CSRF dinonaktifkan khusus untuk jalur API (`CsrfExemptSessionAuthentication`) karena klien adalah aplikasi mobile, jadi Flutter tidak perlu mengirim CSRF token.
+- **Autentikasi:** token DRF lewat header `Authorization: Token <token>` (`TokenStore.authHeaders`). Token didapat dari login atau registrasi, dan dicabut oleh logout. Django masih menerima session cookie berdampingan dengan token (untuk situs web), sehingga CSRF tetap dinonaktifkan di jalur API (`CsrfExemptSessionAuthentication`).
+- **Rate limiting:** login dibatasi 10 percobaan per menit per kombinasi username dan IP, registrasi 10 per jam per IP, dan percobaan password hapus akun 5 per jam per pengguna (`DEFAULT_THROTTLE_RATES`). Respons `429`: `{"status": false, "message": "...", "retry_after": <detik>}`.
+- **Penanganan error global:** exception handler DRF menyeragamkan error `401`, `404`, `405`, dan `429` ke `{"status": false, "message": "..."}`.
 - **Default endpoint privat:** semua view DRF butuh login. Endpoint yang harus bisa diakses tanpa login (misalnya daftar barang) wajib diberi `@permission_classes([AllowAny])`.
 - **Data privat:** jangan kirim alamat detail dan data pembayaran di endpoint publik.
 - **Prefix:** tiap modul memakai `/api/<nama-modul>/`.
@@ -91,15 +93,22 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 ### 1. Autentikasi & Profil (`userprofile` — Khanyfatul)
 | Method | Endpoint | Auth | Status | Keterangan |
 |--------|----------|------|--------|------------|
-| `POST` | `/api/auth/register/` | Tidak | Aktif | Registrasi akun baru. Respons `201` atau `400` (berisi `errors` per field) |
-| `POST` | `/api/auth/login/` | Tidak | Aktif | Login dan mulai sesi. Respons `200` atau `401` |
-| `POST` | `/api/auth/logout/` | Tidak | Aktif | Logout dan akhiri sesi |
-| `GET` | `/api/auth/status/` | Tidak | Aktif | Cek apakah sesi masih login (`is_authenticated`) |
-| `GET` | `/api/profile/me/` | Ya | Dikerjakan | Ambil profil pengguna login (termasuk alamat & rekening) |
-| `PUT` / `PATCH` | `/api/profile/me/` | Ya | Dikerjakan | Perbarui profil, domisili, dan info pembayaran |
-| `GET` | `/api/profile/<user_id>/` | Tidak | Dikerjakan | Profil publik (tanpa alamat detail dan data pembayaran) |
-| `DELETE` | `/api/profile/avatar/` | Ya | Dikerjakan | Hapus foto avatar |
-| `POST` | `/api/profile/delete/` | Ya | Dikerjakan | Hapus akun (soft/hard) dengan konfirmasi password |
+| `POST` | `/api/auth/register/` | Tidak | Aktif | Registrasi akun baru dan mengembalikan `token`. Respons `201`, `400` (berisi `errors` per field), atau `429` (dibatasi per IP) |
+| `POST` | `/api/auth/login/` | Tidak | Aktif | Login dan mengembalikan `token`. Respons `200`, `400` (body tidak valid), `401` (username/password salah atau akun nonaktif, pesannya sama), atau `429` (dibatasi per username dan IP) |
+| `POST` | `/api/auth/logout/` | Token (opsional) | Aktif | Mencabut token pengguna dan mengakhiri sesi |
+| `GET` | `/api/auth/status/` | Token (opsional) | Aktif | Cek apakah token masih berlaku (`is_authenticated`) |
+| `GET` | `/api/profile/me/` | Token | Aktif | Ambil profil pengguna login (termasuk alamat dan rekening) |
+| `PATCH` | `/api/profile/me/` | Token | Aktif | Perbarui profil, domisili, dan info pembayaran (JSON, atau multipart untuk avatar) |
+| `GET` | `/api/profile/<user_id>/` | Tidak | Aktif | Profil publik (tanpa email, telepon, alamat detail, dan data pembayaran) |
+| `DELETE` | `/api/profile/avatar/` | Token | Aktif | Hapus foto avatar |
+| `POST` | `/api/profile/delete/` | Token | Aktif | Nonaktifkan atau hapus permanen akun dengan konfirmasi password; percobaan password dibatasi per pengguna |
+
+> **Catatan implementasi modul `userprofile`:**
+> - **Respons auth:** `{"status": true, "message": "...", "username": "...", "user": {"id", "username", "email"}, "token": "..."}`.
+> - **Respons profil:** `{"status": true, "profile": {...}}` (key `profile`, bukan `data`); PATCH dan hapus avatar menambahkan `message`. Profil publik hanya berisi `user_id, username, avatar_url, bio, rating, joined, city`.
+> - **Error:** `{"status": false, "message": "...", "errors": {"field": ["pesan"]}}`; throttle (`429`) menambahkan `retry_after`.
+> - **Validasi:** HP `(+62|62|0)8…`, bio maks 300 karakter, avatar maks 2 MB lewat `ImageField`, info pembayaran harus lengkap atau kosong semua, `permanent` harus boolean, dan `username`, `rating`, `user_id`, `joined` bersifat read-only.
+> - **Tes:** `python manage.py test userprofile` (repositori Django).
 
 ### 2. Barang / Item Listing (`item` — Della)
 | Method | Endpoint | Auth | Keterangan |
@@ -160,7 +169,7 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 | `PUT` / `PATCH` | `/api/chat/messages/<int:id>/` | Ya | Edit pesan milik sendiri |
 | `DELETE` | `/api/chat/messages/<int:id>/` | Ya | Hapus pesan milik sendiri |
 
-> **Catatan:** Endpoint autentikasi sudah di-deploy dan dapat diakses dari luar jaringan. Endpoint modul lain dapat disesuaikan sebelum pengumpulan akhir; tanda ✅/🚧 di tabel menunjukkan statusnya.
+> **Catatan:** Endpoint autentikasi dan profil sudah di-deploy di PWS dan diuji (`userprofile/test_api.py` dan `test_api_token.py` di repositori Django). Status modul lain mengikuti tabel masing-masing.
 
 ## Struktur Project
 
@@ -173,13 +182,14 @@ lib/
 ├── core/                      # bagian bersama
 │   ├── config/
 │   ├── theme/
-│   ├── widgets/               # widget bersama (card, tombol, badge)
-│   └── services/              # client API bersama / autentikasi
+│   ├── utils/                 # layout.dart (batas lebar konten di tablet)
+│   ├── widgets/               # widget bersama (card, tombol, badge, input)
+│   └── services/              # TokenStore, ApiException
 └── features/
     ├── item/                  # Barang
     ├── transaction/           # Transaksi
     ├── search/                # Pencarian & Filter
-    ├── profile/               # Profil
+    ├── profile/               # Profil & Autentikasi (models, providers, screens, services, widgets)
     └── chat/                  # Chat
         ├── models/
         ├── services/
@@ -202,18 +212,26 @@ flutter pub get
 flutter run -d chrome
 ```
 
-Atur alamat server di `lib/config/api_config.dart`. Untuk emulator Android yang mengakses Django lokal, gunakan `http://10.0.2.2:8000`.
+Atur alamat server di `lib/config/api_config.dart` (default: server PWS). Untuk Django lokal gunakan `flutter run --dart-define=LOCAL=true`; emulator Android yang mengakses Django lokal memakai `http://10.0.2.2:8000`. Periksa kode dengan `flutter analyze` dan `flutter test`.
 
 ## Workflow Git
 
 - Satu branch per modul atau fitur, misalnya `feat/search-screen`.
 - Perubahan masuk ke `main` lewat Pull Request.
 - Pesan commit memakai prefix `feat`, `fix`, `docs`, `chore`, atau `test`.
+- Branch protection: `main` mewajibkan minimal 1 review sebelum merge.
+- Deskripsi PR memakai format What / Why / How / How to Test / Screenshots / Known limitations / Checklist, ditinjau lewat peer review dan GitHub Copilot Code Review.
 
 ## Keterbatasan yang Diketahui
 
-- CSRF dinonaktifkan di jalur API, dan CORS hanya mengizinkan origin `localhost` untuk keperluan development (Flutter Web di Chrome).
-- Autentikasi mendukung session cookie (`CookieRequest`) serta API token untuk modul tertentu.
+- CSRF dinonaktifkan di jalur API karena Django masih menerima session cookie berdampingan dengan token (untuk situs web). CORS hanya mengizinkan origin `localhost` untuk development.
+- Token DRF tidak punya masa berlaku dan hanya satu per pengguna: logout di satu perangkat mencabut sesi di semua perangkat. Token disimpan di `shared_preferences` tanpa enkripsi.
+- Logout saat offline sengaja gagal dan token lokal dipertahankan, karena token hanya bisa dicabut oleh request logout yang sampai ke server.
+- Throttle login dihitung per kombinasi username dan IP, jadi banyak username dari satu IP belum dibatasi dan percobaan yang berhasil ikut dihitung. Di PWS dengan banyak worker batasnya bisa tidak persis, dan akurasi IP bergantung konfigurasi proxy (`NUM_PROXIES`).
+- Cache offline hanya untuk membaca profil; perubahan data butuh koneksi.
+- Layout tablet berupa kolom dengan lebar maksimum 600 px, bukan tata letak dua panel.
+- Transisi Hero avatar bisa berkedip pada koneksi lambat (Edit memakai `NetworkImage`, Profil Saya memakai `CachedNetworkImage`).
+- Dokumentasi API berupa README; belum ada Swagger/Redoc.
 
 ## Tangkapan Layar & Demo Modul
 
@@ -248,6 +266,27 @@ Atur alamat server di `lib/config/api_config.dart`. Untuk emulator Android yang 
 | :---: | :---: | :---: | :---: |
 | <img src="docs/search/01_search_home.png" width="190" alt="Halaman Cari Barang live PWS" /> | <img src="docs/search/02_filter_sheet.png" width="190" alt="Bottom Sheet Filter Barang" /> | <img src="docs/search/03_filtered_results.png" width="190" alt="Hasil filter aktif Bandung dan Termurah" /> | <img src="docs/search/search_demo.gif" width="190" alt="GIF demo alur modul Pencarian & Filter" /> |
 
+### Modul Profil & Autentikasi (`userprofile` — Khanyfatul Muflikhat)
+
+**Ringkasan fitur:**
+- **Masuk/Daftar** (`AuthScreen`): validasi client (username minimal 4 karakter dan bukan nama dicadangkan, format email, konfirmasi password) dan pesan error server per kolom. Token disimpan di `TokenStore`, dan sesi dipulihkan saat aplikasi dibuka ulang.
+- **Profil Saya**: kartu profil (avatar, username, rating), kontak, alamat, info pembayaran, tarik-untuk-refresh, serta tombol Edit Profil, Etalase Barang Saya (membuka `MyItemsScreen`), Keluar, dan Hapus Akun.
+- **Edit Profil**: unggah/hapus foto (maks 2 MB), bio, nomor HP, alamat bertingkat dari API Wilayah Indonesia, dan info pembayaran dengan validasi lintas kolom.
+- **Hapus Akun**: konfirmasi password, pilihan nonaktifkan atau hapus permanen.
+- **Profil Publik** (`PublicProfileScreen`): tanpa data privat, plus daftar "Barang yang Disewakan".
+- **Cache offline** (stale-while-revalidate): profil tetap tampil dari cache saat offline dengan banner oranye, banner merah untuk error server, dan cache dihapus saat logout, hapus akun, atau 401.
+- **State management**: `ProfileProvider` global yang aman terhadap ganti akun dan request yang selesai belakangan (`_epoch`).
+- **UI**: konten dibatasi 600 px di tablet, animasi Hero pada avatar (Profil Saya ↔ Edit Profil), dan layar yang menyesuaikan keyboard.
+- **Pengujian**: tes API Django (`python manage.py test userprofile`: akses, privasi profil publik, validasi, hapus akun, throttle, autentikasi token). Sisi Flutter diuji manual: ganti akun, offline, hapus akun, tablet, dan build APK release.
+
+| Masuk/Daftar | Profil Saya | Edit Profil | Profil Publik |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/profile/01_auth.png" width="190" alt="Layar masuk dan daftar" /> | <img src="docs/profile/02_my_profile.png" width="190" alt="Profil Saya" /> | <img src="docs/profile/03_edit_profile.png" width="190" alt="Edit Profil" /> | <img src="docs/profile/04_public_profile.png" width="190" alt="Profil Publik" /> |
+
+| Hapus Akun | Mode Offline | Layout Tablet | Hero Avatar (GIF) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/profile/05_delete_account.png" width="190" alt="Dialog hapus akun" /> | <img src="docs/profile/06_offline.png" width="190" alt="Cache offline dengan banner" /> | <img src="docs/profile/07_tablet.png" width="190" alt="Layout tablet" /> | <img src="docs/profile/08_hero.gif" width="190" alt="Transisi Hero avatar" /> |
+
 ## Pengungkapan Penggunaan AI (AI Disclosure)
 
 ### Modul Barang / Item Listing (`item` — Della)
@@ -281,3 +320,28 @@ Atur alamat server di `lib/config/api_config.dart`. Untuk emulator Android yang 
 | 4 | `SearchService` awal memakai `CookieRequest` langsung (kurang stabil untuk status HTTP `401`/`400`/`502`, respons `204` pada `DELETE`, dan perlu diselaraskan ke autentikasi token tim). | Evaluasi pola `ProfileService` tim + review Khanyfatul (`pinjemaja-mobile#15`) & update migrasi token. | Memindahkan `SearchService` ke `TokenStore.authHeaders` (`Authorization: Token <token>`), meneruskan status HTTP asli, mengizinkan respons `204`/body kosong pada `DELETE`, serta menangani `401` dengan membersihkan sesi dan mengarahkan ke login tanpa *retry* otomatis. |
 | 5 | Tinggi kartu grid tetap (`mainAxisExtent: 236`) dan `Row` header `Barang Ditemukan` berisiko *overflow* pada layar kecil (`320px`) dengan font sistem besar (`1.3x`–`1.5x`). | Peer review Khanyfatul pada `pinjemaja-mobile#15` & pembuktian langsung lewat widget test `TextScaler.linear(1.3)`. | Menghitung `mainAxisExtent` dan tinggi chip kategori secara dinamis memakai `MediaQuery.textScalerOf(context)`, membungkus judul header dengan `Expanded`, serta menambah widget test `320px` + `1.3x` dengan `expect(tester.takeException(), isNull)`. |
 | 6 | Environment lokal sempat gagal memuat foto karena storage default memakai Cloudinary tanpa kredensial `.env`. | Uji coba lokal langsung (`runserver` + Flutter). | Menambahkan fallback ke `MEDIA_URL` lokal pada `SearchItemSerializer.get_image_url()` tanpa mengubah konfigurasi produksi PWS. |
+
+### Modul Profil & Autentikasi (`userprofile` — Khanyfatul)
+
+- **Alat yang digunakan:** Claude (Anthropic) melalui antarmuka chat claude.ai sebagai asisten untuk merancang endpoint DRF, `ProfileProvider`, layar Flutter, tes Django, pesan commit, serta deskripsi dan draf komentar review Pull Request; serta **GitHub Copilot Code Review** dan peer review anggota tim (Della, Joceline, Fatma) pada Pull Request.
+- **Tujuan penggunaan:** Mempercepat penulisan boilerplate (serializer, service, provider), menyusun patch kecil per commit, menyiapkan skenario uji manual dan tes API, serta memeriksa kode terhadap temuan review.
+- **Strategi prompt:** Konteks proyek dan aturan kerja ditulis di awal setiap chat. AI diminta meminta file terkini (bukan menebak isi repositori, nama field, atau status merge), memberi perubahan sebagai potongan kecil dengan letak yang jelas, satu masalah per commit, dan setiap keluaran diverifikasi lewat `flutter analyze`, `python manage.py check`, tes, serta uji manual di perangkat.
+
+#### Keterbatasan AI & Perbaikan Manual
+
+| No | Masalah pada Kode Awal / Saran AI | Cara Terdeteksi | Perbaikan yang Dilakukan |
+|----|-----------------------------------|------------------|--------------------------|
+| 1 | Awalnya memakai `JsonResponse` + `@csrf_exempt`, padahal tugas mewajibkan Django REST Framework. | Pencocokan dengan ketentuan tugas. | Dimigrasi ke DRF (`@api_view`, serializer, format respons seragam). |
+| 2 | Menyarankan menghapus `phone_number`, padahal desain Figma masih memakainya. | Pencocokan dengan Figma. | Field dipertahankan dengan validasi format nomor HP. |
+| 3 | Mengasumsikan `CookieRequest.get` mengekspos status HTTP, sehingga error 401/404/502 tidak bisa dibedakan. | Uji penanganan error di aplikasi. | Semua error dilempar sebagai `ApiException` dengan `statusCode`; PATCH/DELETE memakai `http` mentah, kemudian seluruhnya berpindah ke token. |
+| 4 | Patch penghapusan akun meninggalkan baris parsing `permanent` yang lama, sehingga nilai tidak valid bisa lolos. | Pemeriksaan diff dan uji manual. | Nilai `permanent` divalidasi (boolean atau `"true"/"false"`, selain itu `400`) dan ditambah tes. |
+| 5 | Provider profil global tanpa pengikat akun, sehingga data akun sebelumnya bisa muncul setelah ganti akun atau request lama selesai belakangan. | Review GitHub Copilot dan peer review (Della). | Ditambah `_epoch`, `syncUser`, `notifyListeners()` setelah reset, dan hasil request lama dibuang. |
+| 6 | Patch tidak melacak branch yang sebenarnya, dan kode cache lama tidak kompatibel dengan mekanisme `_epoch`. | Error saat `flutter analyze` dan pemeriksaan base branch PR. | Base branch dikonfirmasi sebelum langkah git; cache diselaraskan dengan `_epoch` dan dibersihkan saat reset, logout, hapus akun, dan 401. |
+| 7 | Tes avatar memakai `avatar.path`, yang tidak didukung `MediaCloudinaryStorage`, dan sekaligus mengunggah ke Cloudinary asli. | Menjalankan tes Django. | Tes memakai `FileSystemStorage`. |
+| 8 | Format deskripsi PR terpotong karena blok kode bersarang. | Pemeriksaan tampilan deskripsi PR. | Deskripsi PR yang berisi blok kode dibungkus empat backtick. |
+| 9 | Instruksi awal membuat branch layar profil publik dari `main`, padahal harus dari branch PR sebelumnya. | Pemeriksaan base PR sebelum membuka Pull Request. | Branch dibuat ulang dari base yang benar. |
+| 10 | AI menyatakan `ItemService` modul Item masih bergantung cookie dan harus diubah oleh pemiliknya, padahal sudah mendukung `tokenProvider`. | Membaca `item_service.dart` yang diunggah. | Penyesuaian dilakukan di sisi Profil lewat `tokenProvider`; modul Item kemudian berpindah ke `TokenStore`. |
+| 11 | Patch Etalase membuat `ItemService` manual dengan `tokenProvider`; setelah PR modul Item hal itu redundan karena `resolveItemService` sudah mengambil `TokenStore`. | Membaca diff PR modul Item. | Etalase memakai `MyItemsScreen()` polos. |
+| 12 | Patch Hero dan layout tablet ditulis dari ingatan versi file lama. | AI menandainya berisiko; dicocokkan per baris dengan file terbaru. | Letak perubahan diverifikasi terhadap file sebelum ditempel. |
+| 13 | AI tidak yakin apakah validasi avatar berbasis isi gambar (Pillow) atau hanya `content_type` dari klien. | AI menandai ketidakpastiannya sendiri. | Dibuktikan lewat tes `test_avatar_svg_disguised_as_png_is_rejected`. |
+| 14 | Review otomatis (Copilot) menandai CSRF yang dinonaktifkan di jalur API sebagai celah. | Review GitHub Copilot pada Pull Request profil. | Ditolak sebagai keputusan sadar: klien mobile memakai token, bukan cookie; trade-off dicatat di bagian Keterbatasan. |
