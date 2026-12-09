@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pinjem_aja_mobile/main.dart' show AppColors;
+import 'package:pinjem_aja_mobile/core/utils/layout.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/profile.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
@@ -78,7 +79,10 @@ class _MyProfileViewState extends State<MyProfileView> {
         onRefresh: () => context.read<ProfileProvider>().load(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.symmetric(
+            horizontal: sidePadding(context),
+            vertical: 16,
+          ),
           children: [
             if (prof.isLoading) const LinearProgressIndicator(minHeight: 2),
             if (prof.isStale && !prof.isLoading) ...[
