@@ -1,5 +1,5 @@
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // BARU: Clipboard
 import 'package:provider/provider.dart';
 
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
@@ -313,6 +313,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   _buildHeader(t),
                   const SizedBox(height: 16),
                   _buildInfoTransaksi(t),
+                  // BARU: rekening muncul setelah info transaksi,
+                  // sebelum pesan/bukti pembayaran.
+                  if (_shouldShowRekening(t)) _buildInfoRekening(t),
                   if (t.pesanPeminjam != null &&
                       t.pesanPeminjam!.isNotEmpty)
                     _buildPesan(t),
@@ -483,6 +486,100 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               bold: true,
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // BARU: REKENING TUJUAN
+  // =========================================================
+
+  /// Rekening hanya ditampilkan untuk peminjam, saat status
+  /// menunggu pembayaran, metode bukan COD, dan data rekening
+  /// lengkap (dijaga juga di backend).
+  bool _shouldShowRekening(Transaction t) {
+    final p = t.pemilikDetail;
+    return widget.isPeminjamView &&
+        t.status == 'menunggu_pembayaran' &&
+        t.metodePengambilan != 'cod' &&
+        p != null &&
+        p.hasRekening;
+  }
+
+  Widget _buildInfoRekening(Transaction t) {
+    final p = t.pemilikDetail!;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        elevation: 0,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Rekening Tujuan',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.text,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _row('Metode', p.paymentProvider!),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(
+                      width: 100,
+                      child: Text(
+                        'No. Rekening',
+                        style: TextStyle(color: AppColors.muted),
+                      ),
+                    ),
+                    const Text(
+                      ': ',
+                      style: TextStyle(color: AppColors.muted),
+                    ),
+                    Expanded(
+                      child: SelectableText(
+                        p.paymentNumber!,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.text,
+                          letterSpacing: 1.1,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.copy, size: 18),
+                      tooltip: 'Salin nomor rekening',
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: p.paymentNumber!),
+                        );
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Nomor rekening disalin'),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              _row('Atas Nama', p.paymentHolder!),
+            ],
+          ),
         ),
       ),
     );
