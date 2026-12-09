@@ -254,7 +254,7 @@ void main() {
           'message': 'ok',
           'username': 'tester',
           'user': {'id': 1, 'username': 'tester', 'email': 't@x.com'},
-          ?'token': token,
+          'token': token,
         };
 
     test('login menyimpan token dan mengirim JSON', () async {
