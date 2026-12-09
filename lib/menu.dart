@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
 import 'package:pinjem_aja_mobile/features/chat/providers/chat_provider.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_tab_screen.dart';
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/profile_screen.dart';
 import 'package:pinjem_aja_mobile/features/chat/screens/chat_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_home_screen.dart';
+
 
 class MainNavController {
   MainNavController._();
@@ -35,6 +37,7 @@ class AppBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final unreadPeople =
         context.watch<ChatInboxProvider?>()?.unreadPeopleCount ?? 0;
+    final notif = context.watch<TransactionNotificationProvider>();
 
     return NavigationBar(
       selectedIndex: selectedIndex,
@@ -52,9 +55,17 @@ class AppBottomNavBar extends StatelessWidget {
           selectedIcon: Icon(Icons.search),
           label: 'Search',
         ),
-        const NavigationDestination(
-          icon: Icon(Icons.swap_horiz),
-          selectedIcon: Icon(Icons.swap_horiz),
+        NavigationDestination(
+          icon: Badge(
+            label: Text(notif.pendingCount > 99 ? '99+' : '${notif.pendingCount}'),
+            isLabelVisible: notif.pendingCount > 0,
+            child: const Icon(Icons.swap_horiz),
+          ),
+          selectedIcon: Badge(
+            label: Text(notif.pendingCount > 99 ? '99+' : '${notif.pendingCount}'),
+            isLabelVisible: notif.pendingCount > 0,
+            child: const Icon(Icons.swap_horiz),
+          ),
           label: 'Transaction',
         ),
         NavigationDestination(
