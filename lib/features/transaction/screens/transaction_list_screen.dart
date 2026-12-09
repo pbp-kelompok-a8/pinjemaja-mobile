@@ -12,6 +12,7 @@ import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_scre
 import 'package:pinjem_aja_mobile/features/chat/widgets/chat_status.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
 
 class TransactionListScreen extends StatefulWidget {
   const TransactionListScreen({
@@ -239,6 +240,14 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         TransactionAction(type),
         alasan: reason,
       );
+
+      if (!mounted) return;
+
+      // Refresh jumlah notifikasi transaksi
+      await context
+          .read<TransactionNotificationProvider>()
+          .refreshCount();
+
       if (!mounted) return;
       await _openDetail(t, message: message);
     } on ApiException catch (error) {

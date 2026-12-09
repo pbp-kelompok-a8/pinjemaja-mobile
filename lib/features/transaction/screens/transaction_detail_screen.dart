@@ -10,6 +10,7 @@ import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_scre
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_screen.dart';
 import 'package:pinjem_aja_mobile/features/transaction/widgets/rating_dialog.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
+import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({
@@ -63,6 +64,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         alasan: alasan,
       );
       if (!mounted) return;
+      await _refresh();
+
+      if (!mounted) return;
+      await context
+          .read<TransactionNotificationProvider>()
+          .refreshCount();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Transaksi berhasil diperbarui.')),
       );
