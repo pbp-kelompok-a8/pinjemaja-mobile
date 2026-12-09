@@ -125,7 +125,7 @@ class TransactionCard extends StatelessWidget {
     if (isPeminjamView) {
       if (status == 'menunggu_verifikasi') {
         actions.add(_button('Batalkan', 'batal', filled: true, danger: true));
-        actions.add(_button('Edit', 'edit'));
+        actions.add(_button('Edit', 'edit', filled: true, accent: true));
         actions.add(_button('Lihat Detail', 'detail'));
       } else if (status == 'menunggu_pembayaran') {
         actions.add(
@@ -189,9 +189,7 @@ class TransactionCard extends StatelessWidget {
         onPressed: () => onAction?.call(action),
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          foregroundColor: action == 'edit'
-          ? Colors.lightBlue
-          :filled? (accent ? AppColors.text : Colors.white)
+          foregroundColor: filled? (accent ? AppColors.text : Colors.white)
           : AppColors.primary,
           backgroundColor: filled ? color : Colors.white,
           side: BorderSide(color: color, width: 0.8),

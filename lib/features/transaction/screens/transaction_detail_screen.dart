@@ -8,7 +8,6 @@ import 'package:pinjem_aja_mobile/features/transaction/services/api_client.dart'
 import 'package:pinjem_aja_mobile/features/transaction/widgets/status_badge.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_screen.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_screen.dart';
-import 'package:pinjem_aja_mobile/features/transaction/widgets/rating_dialog.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
 import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/public_profile_screen.dart';
