@@ -111,20 +111,23 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Unggah Bukti Pembayaran')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Expanded(
-              child: Center(
-                child: _pickedFile == null
-                    ? _buildEmptyPick()
-                    : _buildPreview(),
+      body: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Expanded(
+                child: Center(
+                  child: _pickedFile == null
+                      ? _buildEmptyPick()
+                      : _buildPreview(),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            _buildActions(),
-          ],
+              const SizedBox(height: 16),
+              _buildActions(),
+            ],
+          ),
         ),
       ),
     );

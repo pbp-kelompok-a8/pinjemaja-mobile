@@ -7,6 +7,7 @@ import 'package:pinjem_aja_mobile/features/transaction/models/transaction.dart';
 import 'package:pinjem_aja_mobile/features/transaction/services/api_client.dart';
 import 'package:pinjem_aja_mobile/features/transaction/widgets/status_badge.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_screen.dart';
+import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_screen.dart';
 import 'package:pinjem_aja_mobile/features/transaction/widgets/rating_dialog.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
 
@@ -75,6 +76,34 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     }
   }
 
+  Future<void> _confirmAndHandleAksi({
+    required String aksi,
+    required String title,
+    required String content,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _handleAksi(aksi);
+    }
+  }
+
   Future<void> _showTolakDialog({required bool isBukti}) async {
     final controller = TextEditingController();
     String? reason;
@@ -82,7 +111,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       reason = await showDialog<String>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(isBukti ? 'Tolak Bukti Pembayaran' : 'Tolak Permintaan'),
+          title: Text('Tolak Bukti Pembayaran'),
           content: TextField(
             controller: controller,
             maxLines: 3,
@@ -125,6 +154,45 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     if (changed == true) await _refresh();
   }
 
+  Future<void> _openEdit(Transaction transaction) async {
+    try {
+      final detail = transaction.barangDetail == null
+          ? await context.read<ApiClient>().getDetail(transaction.id)
+          : transaction;
+      if (!mounted) return;
+
+      final price = detail.barangDetail?.price;
+      if (price == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Harga barang tidak tersedia')),
+        );
+        return;
+      }
+      final updated = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TransactionFormScreen(
+            itemId: detail.barangId,
+            itemNama: detail.barangNama,
+            itemHarga: price.toString(),
+            itemImageUrl: detail.barangImageUrl,
+            initialData: detail,
+          ),
+        ),
+      );
+      if (updated == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaksi diperbarui.')),
+        );
+        await _refresh();
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
+
   Future<void> _openRating(Transaction t) async {
     final done = await showDialog<bool>(
       context: context,
@@ -144,9 +212,11 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Detail Transaksi')),
-      body: FutureBuilder<Transaction>(
-        future: _future,
-        builder: (context, snapshot) {
+      body: SafeArea(
+        top: false,
+        child: FutureBuilder<Transaction>(
+          future: _future,
+          builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
@@ -177,7 +247,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               ],
             ),
           );
-        },
+          },
+        ),
       ),
     );
   }
@@ -390,8 +461,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
     if (widget.isPeminjamView) {
       if (t.status == 'menunggu_verifikasi') {
+        buttons.add(_btn('Batalkan', AppColors.danger, () {
+          _confirmAndHandleAksi(
+            aksi: 'batal',
+            title: 'Batalkan transaksi?',
+            content: 'Pengajuan ini akan dibatalkan.',
+          );
+        }));
         buttons.add(
-          _btn('Batalkan', AppColors.danger, () => _handleAksi('batal')),
+          _btn('Edit', AppColors.primary, () => _openEdit(t)),
         );
       } else if (t.status == 'menunggu_pembayaran') {
         buttons.add(_btn('Unggah Bukti', AppColors.primary, _openUploadBukti));
@@ -411,16 +489,17 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       }
     } else {
       if (t.status == 'menunggu_verifikasi') {
-        buttons.add(
-          _btn(
-            'Tolak',
-            AppColors.danger,
-            () => _showTolakDialog(isBukti: false),
-          ),
-        );
+        buttons.add(_btn('Batalkan', AppColors.danger, () {
+          _confirmAndHandleAksi(
+            aksi: 'batal',
+            title: 'Batalkan permintaan?',
+            content: 'Permintaan ini akan dibatalkan.',
+          );
+        }));
         buttons.add(
           _btn('Terima', AppColors.primary, () => _handleAksi('terima')),
         );
+      
       } else if (t.status == 'menunggu_pengambilan') {
         buttons.add(
           _btn(
@@ -523,6 +602,40 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   );
 
   Widget _buildError(Object? error) {
+    if (error is ApiException && error.statusCode == 401) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.lock_outline, size: 64, color: AppColors.danger),
+              const SizedBox(height: 16),
+              const Text(
+                'Sesi Berakhir',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Sesi login kamu sudah habis. Silakan masuk kembali.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                ),
+                onPressed: () {
+                  Navigator.popUntil(context, (route) => route.isFirst);
+                },
+                child: const Text('Kembali ke Beranda'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final msg = error is ApiException ? error.message : 'Gagal memuat detail.';
     return Center(
       child: Column(

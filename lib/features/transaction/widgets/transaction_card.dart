@@ -125,6 +125,7 @@ class TransactionCard extends StatelessWidget {
     if (isPeminjamView) {
       if (status == 'menunggu_verifikasi') {
         actions.add(_button('Batalkan', 'batal', filled: true, danger: true));
+        actions.add(_button('Edit', 'edit'));
         actions.add(_button('Lihat Detail', 'detail'));
       } else if (status == 'menunggu_pembayaran') {
         actions.add(
@@ -141,7 +142,7 @@ class TransactionCard extends StatelessWidget {
       }
     } else if (status == 'menunggu_verifikasi') {
       actions.add(
-        _button('Tolak', 'tolak_permintaan', filled: true, danger: true),
+        _button('Batalkan', 'batal', filled: true, danger: true),
       );
       actions.add(_button('Terima', 'terima', filled: true, accent: true));
       actions.add(_button('Lihat Detail', 'detail'));
