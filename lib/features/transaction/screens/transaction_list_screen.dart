@@ -13,6 +13,7 @@ import 'package:pinjem_aja_mobile/features/chat/widgets/chat_status.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
+import 'package:pinjem_aja_mobile/features/transaction/widgets/rating_dialog.dart';
 
 class TransactionListScreen extends StatefulWidget {
   const TransactionListScreen({
@@ -119,7 +120,6 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
           .showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
-
   Future<void> _handleCardAction(Transaction t, String action) async {
     if (action == 'detail') {
       await _openDetail(t);
@@ -182,7 +182,8 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
           : 'Permintaan berhasil ditolak.';
       await _sendAction(t, apiAction, reason: reason, message: message);
       return;
-    } else if (action == 'terima') {
+    } else if (action == 'terima' ||
+    action == 'konfirmasi_pengambilan') {
       message = 'Transaksi berhasil diperbarui.';
     } else {
       return;
@@ -196,7 +197,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     final reason = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(isProof ? 'Tolak Bukti Pembayaran' : 'Tolak Permintaan'),
+        title: Text('Tolak Bukti Pembayaran'),
         content: TextField(
           controller: controller,
           maxLines: 3,

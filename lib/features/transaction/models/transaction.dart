@@ -94,7 +94,7 @@ class Transaction {
   bool get masihAktif =>
       !const ['selesai', 'dibatalkan', 'ditolak'].contains(status);
   bool get bisaDiberiRating =>
-      status == 'selesai' &&
-      sudahDiberiRating == false &&
-      ratingDilewati == false;
+    status == 'selesai' &&
+    sudahDiberiRating != true &&
+    ratingDilewati != true;
 }

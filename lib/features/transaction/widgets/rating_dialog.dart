@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -22,90 +23,111 @@ class _RatingDialogState extends State<RatingDialog> {
   int _rating = 0;
   bool _isSubmitting = false;
 
-  Future<void> _submit({bool skip = false}) async {
-    if (!skip && (_rating < 1 || _rating > 5)) return;
+  
+Future<void> _submit({bool skip = false}) async {
+  if (!skip && (_rating < 1 || _rating > 5)) return;
+  if (_isSubmitting) return;
 
-    setState(() => _isSubmitting = true);
-    try {
-      final api = context.read<ApiClient>();
-      await api.kirimRating(
-        widget.transaksiId,
-        rating: skip ? null : _rating,
-        skip: skip,
-      );
+  setState(() => _isSubmitting = true);
 
-      if (!mounted) return;
-      Navigator.pop(context, true);   // ← true = berhasil → detail refresh
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
+  try {
+    await context.read<ApiClient>().kirimRating(
+      widget.transaksiId,
+      rating: skip ? null : _rating,
+      skip: skip,
+    );
+
+    if (!mounted) return;
+
+    // Tutup dialog dan kirim hasil true ke pemanggil.
+    Navigator.of(context, rootNavigator: true).pop(true);
+  } on ApiException catch (e) {
+    if (!mounted) return;
+
+    setState(() => _isSubmitting = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(e.message)),
+    );
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() => _isSubmitting = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Gagal mengirim rating. Coba lagi.')),
+    );
   }
+}
+
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Beri Rating Pemilik'),
+      title: Row(
+        children: [
+          const Expanded(
+            child: Text('Beri Rating Pemilik'),
+          ),
+          TextButton(
+            onPressed: _isSubmitting
+                ? null
+                : () => _submit(skip: true),
+            child: const Text('Lewati rating'),
+          ),
+        ],
+      ),
       contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Bagaimana pengalamanmu meminjam dari @${widget.namaPemilik}?',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey[700]),
-            ),
-            const SizedBox(height: 16),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Bagaimana pengalamanmu meminjam dari @${widget.namaPemilik}?',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey[700]),
+          ),
+          const SizedBox(height: 16),
 
-            // Bintang
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(5, (i) {
-                final index = i + 1;
-                final selected = index <= _rating;
-                return IconButton(
-                  onPressed: _isSubmitting
-                      ? null
-                      : () => setState(() => _rating = index),
-                  icon: Icon(
-                    selected ? Icons.star : Icons.star_border,
-                    color: selected ? Colors.amber : Colors.grey[400],
-                    size: 36,
-                  ),
-                );
-              }),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(5, (i) {
+              final index = i + 1;
+              final selected = index <= _rating;
 
-            if (_rating > 0)
-              Text(
-                '$_rating dari 5 bintang',
-                style: TextStyle(
-                  color: Colors.amber[800],
-                  fontWeight: FontWeight.w600,
+              return IconButton(
+                onPressed: _isSubmitting
+                    ? null
+                    : () => setState(() => _rating = index),
+                icon: Icon(
+                  selected ? Icons.star : Icons.star_border,
+                  color: selected ? Colors.amber : Colors.grey[400],
+                  size: 36,
                 ),
-              ),
-            const SizedBox(height: 12),
+              );
+            }),
+          ),
 
+          if (_rating > 0)
             Text(
-              'Ulasan opsional untuk membantu pengguna lain memilih.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey[500], fontSize: 12),
+              '$_rating dari 5 bintang',
+              style: TextStyle(
+                color: Colors.amber[800],
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ],
-        ),
+        ],
       ),
       actions: [
         TextButton(
-          onPressed: _isSubmitting ? null : () => _submit(skip: true),
+          onPressed: _isSubmitting
+              ? null
+              : () => Navigator.pop(context, false),
           child: const Text('Nanti Saja'),
         ),
         FilledButton(
-          onPressed: (_isSubmitting || _rating == 0) ? null : () => _submit(),
+          onPressed: (_isSubmitting || _rating == 0)
+              ? null
+              : () => _submit(),
           child: _isSubmitting
               ? const SizedBox(
                   width: 18,

@@ -11,6 +11,8 @@ import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_
 import 'package:pinjem_aja_mobile/features/transaction/widgets/rating_dialog.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
 import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/public_profile_screen.dart';
+
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({
@@ -323,11 +325,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
   }
 
+  
   Widget _buildInfoTransaksi(Transaction t) {
-    final lawan = widget.isPeminjamView
-        ? t.pemilikDetail?.namaLengkap ?? t.pemilikUsername
-        : t.peminjamDetail?.namaLengkap ?? t.peminjamUsername;
     final lawanLabel = widget.isPeminjamView ? 'Pemilik' : 'Peminjam';
+
+    final lawanId = widget.isPeminjamView
+        ? t.pemilikDetail?.id
+        : t.peminjamDetail?.id;
 
     return Card(
       shape: RoundedRectangleBorder(
@@ -340,7 +344,47 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _row(lawanLabel, lawan),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 100,
+                  child: Text(
+                    lawanLabel,
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
+                ),
+                const Text(': ', style: TextStyle(color: AppColors.muted)),
+                Expanded(
+                  child: InkWell(
+                    onTap: widget.isPeminjamView && lawanId != null
+                        ? () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PublicProfileScreen(
+                                  userId: lawanId,
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                    child: Text(
+                      '@${widget.isPeminjamView ? t.pemilikUsername : t.peminjamUsername}',
+                      style: TextStyle(
+                        color: widget.isPeminjamView && lawanId != null
+                            ? AppColors.primary
+                            : AppColors.text,
+                        fontWeight: FontWeight.w600,
+                        decoration: widget.isPeminjamView && lawanId != null
+                            ? TextDecoration.underline
+                            : TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             _row(
               'Tanggal',
               '${_fmt(t.tanggalMulai)} – ${_fmt(t.tanggalSelesai)}',
@@ -354,38 +398,38 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
   }
 
-  Widget _buildPesan(Transaction t) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Card(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.border),
-        ),
-        elevation: 0,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Pesan Peminjam',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.text,
+    Widget _buildPesan(Transaction t) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          elevation: 0,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Pesan Peminjam',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.text,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                t.pesanPeminjam!,
-                style: const TextStyle(color: AppColors.text),
-              ),
-            ],
+                const SizedBox(height: 4),
+                Text(
+                  t.pesanPeminjam!,
+                  style: const TextStyle(color: AppColors.text),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    }
 
   Widget _buildCatatanPenolakan(Transaction t) {
     return Padding(
@@ -483,15 +527,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       } else if (t.status == 'ditolak') {
         buttons.add(
           _btn('Kirim Ulang Bukti', AppColors.primary, _openUploadBukti),
-        );
-      } else if (t.status == 'selesai' && t.bisaDiberiRating) {
-        buttons.add(
-          _btn(
-            'Beri Rating',
-            AppColors.accent,
-            () => _openRating(t),
-            textColor: AppColors.text,
-          ),
         );
       }
     } else {
