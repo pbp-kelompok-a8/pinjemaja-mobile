@@ -7,10 +7,12 @@ import 'package:pinjem_aja_mobile/features/transaction/models/transaction.dart';
 import 'package:pinjem_aja_mobile/features/transaction/services/api_client.dart';
 import 'package:pinjem_aja_mobile/features/transaction/widgets/transaction_card.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_detail_screen.dart';
+import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_screen.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_screen.dart';
 import 'package:pinjem_aja_mobile/features/chat/widgets/chat_status.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
 
 class TransactionListScreen extends StatefulWidget {
   const TransactionListScreen({
@@ -85,6 +87,38 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     if (mounted) await _refresh();
   }
 
+  Future<void> _openEdit(Transaction transaction) async {
+    try {
+      final detail = transaction.barangDetail == null
+          ? await context.read<ApiClient>().getDetail(transaction.id)
+          : transaction;
+      if (!mounted) return;
+      final price = detail.barangDetail?.price;
+      if (price == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Harga barang tidak tersedia.')),
+        );
+        return;
+      }
+      final updated = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TransactionFormScreen(
+            itemId: detail.barangId,
+            itemNama: detail.barangNama,
+            itemHarga: price.toString(),
+            itemImageUrl: detail.barangImageUrl,
+            initialData: detail,
+          ),
+        ),
+      );
+      if (updated == true && mounted) await _refresh();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
   Future<void> _handleCardAction(Transaction t, String action) async {
     if (action == 'detail') {
       await _openDetail(t);
@@ -100,19 +134,26 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         ),
       );
       if (uploaded == true && mounted) {
-        await _openDetail(t, message: 'Bukti pembayaran berhasil diunggah.');
+        await _openDetail(t);
       }
+      return;
+    }
+    if (action == 'edit') {
+      await _openEdit(t);
       return;
     }
 
     String apiAction = action;
     String message;
     if (action == 'batal') {
+      final isPeminjam = widget.isPeminjamView;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Batalkan transaksi?'),
-          content: const Text('Pengajuan ini akan dibatalkan.'),
+          title: Text(isPeminjam ? 'Batalkan transaksi?' : 'Batalkan permintaan?'),
+          content: Text(isPeminjam
+            ? 'Pengajuan ini akan dibatalkan.'
+            : 'Permintaan ini akan dibatalkan.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -126,8 +167,10 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         ),
       );
       if (confirmed != true || !mounted) return;
-      message = 'Transaksi berhasil dibatalkan.';
-    } else if (action == 'tolak_permintaan' || action == 'tolak_bukti') {
+      message = isPeminjam
+      ? 'Transaksi berhasil dibatalkan.'
+      : 'Permintaan berhasil dibatalkan.';
+    } else if (action == 'tolak_bukti') {
       final reason = await _askRejectionReason(
         isProof: action == 'tolak_bukti',
       );
@@ -138,7 +181,8 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
           : 'Permintaan berhasil ditolak.';
       await _sendAction(t, apiAction, reason: reason, message: message);
       return;
-    } else if (action == 'terima') {
+    } else if (action == 'terima' ||
+    action == 'konfirmasi_pengambilan') {
       message = 'Transaksi berhasil diperbarui.';
     } else {
       return;
@@ -152,7 +196,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     final reason = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(isProof ? 'Tolak Bukti Pembayaran' : 'Tolak Permintaan'),
+        title: Text('Tolak Bukti Pembayaran'),
         content: TextField(
           controller: controller,
           maxLines: 3,
@@ -196,6 +240,14 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         TransactionAction(type),
         alasan: reason,
       );
+
+      if (!mounted) return;
+
+      // Refresh jumlah notifikasi transaksi
+      await context
+          .read<TransactionNotificationProvider>()
+          .refreshCount();
+
       if (!mounted) return;
       await _openDetail(t, message: message);
     } on ApiException catch (error) {

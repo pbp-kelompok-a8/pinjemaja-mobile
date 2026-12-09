@@ -10,6 +10,7 @@ import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.da
 import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/profile_service.dart';
 import 'package:pinjem_aja_mobile/features/transaction/services/api_client.dart';
+import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
 import 'menu.dart';
 
 void main() {
@@ -47,6 +48,28 @@ class MyApp extends StatelessWidget {
             AuthService(context.read<TokenStore>()),
           ),
         ),
+
+        ChangeNotifierProxyProvider<AuthProvider, TransactionNotificationProvider>(
+          create: (context) => TransactionNotificationProvider(
+            context.read<ApiClient>(),
+          ),
+          update: (context, auth, previous) {
+            final provider = previous ??
+                TransactionNotificationProvider(
+                  context.read<ApiClient>(),
+                );
+
+            final rawId = auth.user?['id'];
+            final id = rawId is num
+                ? rawId.toInt()
+                : int.tryParse(rawId?.toString() ?? '');
+
+            provider.syncUser(auth.isLoggedIn ? id : null);
+
+            return provider;
+          },
+        ),
+
         ChangeNotifierProxyProvider<AuthProvider, ChatInboxProvider>(
           create: (context) => ChatInboxProvider(
             ChatService(context.read<TokenStore>()),

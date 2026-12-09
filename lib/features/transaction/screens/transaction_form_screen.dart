@@ -32,7 +32,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   late DateTime _tanggalMulai;
   late DateTime _tanggalSelesai;
-  String _metode = 'ambil_sendiri';
+  String? _metode;
   final _pesanController = TextEditingController();
   bool _isSubmitting = false;
 
@@ -48,7 +48,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     final now = DateTime.now();
     _tanggalMulai = widget.initialData?.tanggalMulai ?? now;
     _tanggalSelesai = widget.initialData?.tanggalSelesai ?? now.add(const Duration(days: 1));
-    _metode = widget.initialData?.metodePengambilan ?? 'ambil_sendiri';
+    _metode = widget.initialData?.metodePengambilan;
     _pesanController.text = widget.initialData?.pesanPeminjam ?? '';
   }
 
@@ -76,7 +76,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           TransactionUpdateRequest(
             tanggalMulai: _fmtDate(_tanggalMulai),
             tanggalSelesai: _fmtDate(_tanggalSelesai),
-            metodePengambilan: _metode,
+            metodePengambilan: _metode!,
             pesanPeminjam: _pesanController.text.trim(),
           ),
         );
@@ -86,16 +86,13 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           TransactionCreateRequest(
             tanggalMulai: _fmtDate(_tanggalMulai),
             tanggalSelesai: _fmtDate(_tanggalSelesai),
-            metodePengambilan: _metode,
+            metodePengambilan: _metode!,
             pesanPeminjam: _pesanController.text.trim(),
           ),
         );
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(isEdit ? 'Transaksi diperbarui.' : 'Permintaan diajukan.')),
-      );
       Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -157,10 +154,11 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(isEdit ? 'Edit Transaksi' : 'Form Pengajuan')),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             // Header Barang (Kartu Hijau)
             Container(
@@ -230,10 +228,14 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
             _fieldLabel('Metode Pengambilan'),
             DropdownButtonFormField<String>(
               initialValue: _metode,
+              hint: const Text('Pilih Metode'),
               items: _metodeOptions
                   .map((e) => DropdownMenuItem(value: e.$1, child: Text(e.$2)))
                   .toList(),
-              onChanged: (v) => setState(() => _metode = v!),
+              onChanged: (v) => setState(() => _metode = v),
+              validator: (v) => (v == null || v.isEmpty)
+              ? 'Metode pengambilan wajib dipilih.'
+              : null,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -315,7 +317,8 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                 ),
               ],
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -359,8 +362,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   int _hitungTotal() {
     final mulai = DateUtils.dateOnly(_tanggalMulai);
     final selesai = DateUtils.dateOnly(_tanggalSelesai);
-    final hari = selesai.difference(mulai).inDays + 1;
-    if (hari <= 0) return 0;
+    final selisihHari = selesai.difference(mulai).inDays;
+    if (selisihHari < 0) return 0;
+    final hari = selisihHari == 0 ? 1 : selisihHari;
     final harga = int.tryParse(widget.itemHarga.split('.').first) ?? 0;
     return harga * hari;
   }

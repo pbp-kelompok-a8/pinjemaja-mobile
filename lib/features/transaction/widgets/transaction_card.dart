@@ -125,6 +125,7 @@ class TransactionCard extends StatelessWidget {
     if (isPeminjamView) {
       if (status == 'menunggu_verifikasi') {
         actions.add(_button('Batalkan', 'batal', filled: true, danger: true));
+        actions.add(_button('Edit', 'edit', filled: true, accent: true));
         actions.add(_button('Lihat Detail', 'detail'));
       } else if (status == 'menunggu_pembayaran') {
         actions.add(
@@ -141,7 +142,7 @@ class TransactionCard extends StatelessWidget {
       }
     } else if (status == 'menunggu_verifikasi') {
       actions.add(
-        _button('Tolak', 'tolak_permintaan', filled: true, danger: true),
+        _button('Batalkan', 'batal', filled: true, danger: true),
       );
       actions.add(_button('Terima', 'terima', filled: true, accent: true));
       actions.add(_button('Lihat Detail', 'detail'));
@@ -152,6 +153,16 @@ class TransactionCard extends StatelessWidget {
       actions.add(
         _button('Terima Bukti', 'terima', filled: true, accent: true),
       );
+      actions.add(_button('Lihat Detail', 'detail'));
+    } else if (status == 'menunggu_pengambilan') {
+        actions.add(
+          _button(
+            'Konfirmasi Pengambilan',
+            'konfirmasi_pengambilan',
+            filled: true,
+            accent: true,
+          ),
+        );
       actions.add(_button('Lihat Detail', 'detail'));
     } else {
       actions.add(_button('Lihat Detail', 'detail'));
@@ -178,7 +189,8 @@ class TransactionCard extends StatelessWidget {
         onPressed: () => onAction?.call(action),
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          foregroundColor: filled ? Colors.white : AppColors.primary,
+          foregroundColor: filled? (accent ? AppColors.text : Colors.white)
+          : AppColors.primary,
           backgroundColor: filled ? color : Colors.white,
           side: BorderSide(color: color, width: 0.8),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),

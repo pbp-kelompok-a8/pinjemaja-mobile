@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,9 +7,12 @@ import 'package:pinjem_aja_mobile/features/transaction/models/action.dart';
 import 'package:pinjem_aja_mobile/features/transaction/models/transaction.dart';
 import 'package:pinjem_aja_mobile/features/transaction/services/api_client.dart';
 import 'package:pinjem_aja_mobile/features/transaction/widgets/status_badge.dart';
-import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_screen.dart';
 import 'package:pinjem_aja_mobile/features/transaction/widgets/rating_dialog.dart';
-import 'package:pinjem_aja_mobile/main.dart'; // AppColors
+import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_screen.dart';
+import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_screen.dart';
+import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/public_profile_screen.dart';
+import 'package:pinjem_aja_mobile/main.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({
@@ -47,42 +51,97 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 
   // =========================================================
-  // AKSI
+  // AKSI TRANSAKSI
   // =========================================================
 
   Future<void> _handleAksi(String aksi, {String? alasan}) async {
+    if (_isProcessing) return;
+
     setState(() => _isProcessing = true);
+
     try {
       final api = context.read<ApiClient>();
+
       await api.kirimAksi(
         widget.transaksiId,
         TransactionAction(
-          TransactionActionType.values.firstWhere((e) => e.value == aksi),
+          TransactionActionType.values.firstWhere(
+            (e) => e.value == aksi,
+          ),
         ),
         alasan: alasan,
       );
+
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Transaksi berhasil diperbarui.')),
-      );
+
+      await context
+          .read<TransactionNotificationProvider>()
+          .refreshCount();
+
+      if (!mounted) return;
+
       await _refresh();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Transaksi berhasil diperbarui.'),
+        ),
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
     } finally {
-      if (mounted) setState(() => _isProcessing = false);
+      if (mounted) {
+        setState(() => _isProcessing = false);
+      }
     }
   }
 
-  Future<void> _showTolakDialog({required bool isBukti}) async {
+  Future<void> _confirmAndHandleAksi({
+    required String aksi,
+    required String title,
+    required String content,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      await _handleAksi(aksi);
+    }
+  }
+
+  Future<void> _showTolakDialog() async {
     final controller = TextEditingController();
     String? reason;
+
     try {
       reason = await showDialog<String>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(isBukti ? 'Tolak Bukti Pembayaran' : 'Tolak Permintaan'),
+          title: const Text('Tolak Bukti Pembayaran'),
           content: TextField(
             controller: controller,
             maxLines: 3,
@@ -97,10 +156,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               child: const Text('Batal'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.danger,
+              ),
               onPressed: () {
                 final value = controller.text.trim();
-                if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+
+                if (value.isNotEmpty) {
+                  Navigator.pop(dialogContext, value);
+                }
               },
               child: const Text('Tolak'),
             ),
@@ -110,30 +174,104 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     } finally {
       controller.dispose();
     }
+
+    if (!mounted) return;
+
     if (reason != null && reason.isNotEmpty) {
       await _handleAksi('tolak', alasan: reason);
     }
   }
 
+  // =========================================================
+  // UPLOAD BUKTI
+  // =========================================================
+
   Future<void> _openUploadBukti() async {
     final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => UploadProofScreen(transaksiId: widget.transaksiId),
+        builder: (_) => UploadProofScreen(
+          transaksiId: widget.transaksiId,
+        ),
       ),
     );
-    if (changed == true) await _refresh();
+
+    if (changed == true && mounted) {
+      await _refresh();
+    }
   }
+
+  // =========================================================
+  // EDIT TRANSAKSI
+  // =========================================================
+
+  Future<void> _openEdit(Transaction transaction) async {
+    try {
+      final detail = transaction.barangDetail == null
+          ? await context.read<ApiClient>().getDetail(transaction.id)
+          : transaction;
+
+      if (!mounted) return;
+
+      final price = detail.barangDetail?.price;
+
+      if (price == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Harga barang tidak tersedia'),
+          ),
+        );
+        return;
+      }
+
+      final updated = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TransactionFormScreen(
+            itemId: detail.barangId,
+            itemNama: detail.barangNama,
+            itemHarga: price.toString(),
+            itemImageUrl: detail.barangImageUrl,
+            initialData: detail,
+          ),
+        ),
+      );
+
+      if (updated == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Transaksi diperbarui.'),
+          ),
+        );
+
+        await _refresh();
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    }
+  }
+
+  // =========================================================
+  // RATING
+  // =========================================================
 
   Future<void> _openRating(Transaction t) async {
     final done = await showDialog<bool>(
       context: context,
       builder: (_) => RatingDialog(
         transaksiId: t.id,
-        namaPemilik: t.pemilikDetail?.namaLengkap ?? t.pemilikUsername,
+        namaPemilik:
+            t.pemilikDetail?.namaLengkap ?? t.pemilikUsername,
       ),
     );
-    if (done == true) await _refresh();
+
+    if (done == true && mounted) {
+      await _refresh();
+    }
   }
 
   // =========================================================
@@ -143,44 +281,60 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Detail Transaksi')),
-      body: FutureBuilder<Transaction>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return _buildError(snapshot.error);
-          }
-          final t = snapshot.data!;
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (widget.infoMessage != null) ...[
-                  _buildInfoMessage(widget.infoMessage!),
-                  const SizedBox(height: 12),
+      appBar: AppBar(
+        title: const Text('Detail Transaksi'),
+      ),
+      body: SafeArea(
+        top: false,
+        child: FutureBuilder<Transaction>(
+          future: _future,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: CircularProgressIndicator(),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return _buildError(snapshot.error);
+            }
+
+            final t = snapshot.data!;
+
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (widget.infoMessage != null) ...[
+                    _buildInfoMessage(widget.infoMessage!),
+                    const SizedBox(height: 12),
+                  ],
+                  _buildHeader(t),
+                  const SizedBox(height: 16),
+                  _buildInfoTransaksi(t),
+                  if (t.pesanPeminjam != null &&
+                      t.pesanPeminjam!.isNotEmpty)
+                    _buildPesan(t),
+                  if (t.catatanPenolakan != null &&
+                      t.catatanPenolakan!.isNotEmpty)
+                    _buildCatatanPenolakan(t),
+                  if (t.buktiPembayaranUrl != null)
+                    _buildBuktiPembayaran(t),
+                  const SizedBox(height: 16),
+                  _buildAksiButtons(t),
                 ],
-                _buildHeader(t),
-                const SizedBox(height: 16),
-                _buildInfoTransaksi(t),
-                if (t.pesanPeminjam != null && t.pesanPeminjam!.isNotEmpty)
-                  _buildPesan(t),
-                if (t.catatanPenolakan != null &&
-                    t.catatanPenolakan!.isNotEmpty)
-                  _buildCatatanPenolakan(t),
-                if (t.buktiPembayaranUrl != null) _buildBuktiPembayaran(t),
-                const SizedBox(height: 16),
-                _buildAksiButtons(t),
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
+
+  // =========================================================
+  // INFORMASI
+  // =========================================================
 
   Widget _buildInfoMessage(String message) {
     return Container(
@@ -192,7 +346,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.check_circle_outline, color: AppColors.secondary),
+          const Icon(
+            Icons.check_circle_outline,
+            color: AppColors.secondary,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -237,7 +394,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                 ),
               ),
               const SizedBox(height: 4),
-              StatusBadge(status: t.status, label: t.statusDisplay),
+              StatusBadge(
+                status: t.status,
+                label: t.statusDisplay,
+              ),
             ],
           ),
         ),
@@ -246,10 +406,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 
   Widget _buildInfoTransaksi(Transaction t) {
-    final lawan = widget.isPeminjamView
-        ? t.pemilikDetail?.namaLengkap ?? t.pemilikUsername
-        : t.peminjamDetail?.namaLengkap ?? t.peminjamUsername;
-    final lawanLabel = widget.isPeminjamView ? 'Pemilik' : 'Peminjam';
+    final lawanLabel =
+        widget.isPeminjamView ? 'Pemilik' : 'Peminjam';
+
+    final lawanId = widget.isPeminjamView
+        ? t.pemilikDetail?.id
+        : t.peminjamDetail?.id;
 
     return Card(
       shape: RoundedRectangleBorder(
@@ -262,14 +424,64 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _row(lawanLabel, lawan),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 100,
+                  child: Text(
+                    lawanLabel,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+                const Text(
+                  ': ',
+                  style: TextStyle(color: AppColors.muted),
+                ),
+                Expanded(
+                  child: InkWell(
+                    onTap: widget.isPeminjamView && lawanId != null
+                        ? () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PublicProfileScreen(
+                                  userId: lawanId,
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                    child: Text(
+                      '@${widget.isPeminjamView ? t.pemilikUsername : t.peminjamUsername}',
+                      style: TextStyle(
+                        color: widget.isPeminjamView && lawanId != null
+                            ? AppColors.primary
+                            : AppColors.text,
+                        fontWeight: FontWeight.w600,
+                        decoration:
+                            widget.isPeminjamView && lawanId != null
+                                ? TextDecoration.underline
+                                : TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             _row(
               'Tanggal',
               '${_fmt(t.tanggalMulai)} – ${_fmt(t.tanggalSelesai)}',
             ),
             _row('Durasi', '${t.durasiHari} hari'),
             _row('Metode', t.metodePengambilanDisplay),
-            _row('Total Harga', 'Rp ${_fmtHarga(t.totalHarga)}', bold: true),
+            _row(
+              'Total Harga',
+              'Rp ${_fmtHarga(t.totalHarga)}',
+              bold: true,
+            ),
           ],
         ),
       ),
@@ -316,7 +528,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         color: AppColors.danger.withValues(alpha: 0.1),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.danger.withValues(alpha: 0.3)),
+          side: BorderSide(
+            color: AppColors.danger.withValues(alpha: 0.3),
+          ),
         ),
         elevation: 0,
         child: Padding(
@@ -344,6 +558,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 
   Widget _buildBuktiPembayaran(Transaction t) {
+    final api = context.read<ApiClient>();
+
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Card(
@@ -368,14 +584,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: Image.network(
-                  context.read<ApiClient>().resolveMediaUrl(
-                    t.buktiPembayaranUrl!,
-                  ),
-                  headers: context.read<ApiClient>().imageHeaders,
+                  api.resolveMediaUrl(t.buktiPembayaranUrl!),
+                  headers: api.imageHeaders,
                   height: 200,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      const Text('Gagal memuat gambar bukti pembayaran.'),
+                  errorBuilder: (_, _, _) => const Text(
+                    'Gagal memuat gambar bukti pembayaran.',
+                  ),
                 ),
               ),
             ],
@@ -385,41 +600,67 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
   }
 
+  // =========================================================
+  // TOMBOL AKSI
+  // =========================================================
+
   Widget _buildAksiButtons(Transaction t) {
     final buttons = <Widget>[];
 
     if (widget.isPeminjamView) {
       if (t.status == 'menunggu_verifikasi') {
         buttons.add(
-          _btn('Batalkan', AppColors.danger, () => _handleAksi('batal')),
+          _btn('Batalkan', AppColors.danger, () {
+            _confirmAndHandleAksi(
+              aksi: 'batal',
+              title: 'Batalkan transaksi?',
+              content: 'Pengajuan ini akan dibatalkan.',
+            );
+          }),
         );
-      } else if (t.status == 'menunggu_pembayaran') {
-        buttons.add(_btn('Unggah Bukti', AppColors.primary, _openUploadBukti));
-      } else if (t.status == 'ditolak') {
-        buttons.add(
-          _btn('Kirim Ulang Bukti', AppColors.primary, _openUploadBukti),
-        );
-      } else if (t.status == 'selesai' && t.bisaDiberiRating) {
+
         buttons.add(
           _btn(
-            'Beri Rating',
-            AppColors.accent,
-            () => _openRating(t),
-            textColor: AppColors.text,
+            'Edit',
+            AppColors.primary,
+            () => _openEdit(t),
+          ),
+        );
+      } else if (t.status == 'menunggu_pembayaran') {
+        buttons.add(
+          _btn(
+            'Unggah Bukti',
+            AppColors.primary,
+            _openUploadBukti,
+          ),
+        );
+      } else if (t.status == 'ditolak') {
+        buttons.add(
+          _btn(
+            'Kirim Ulang Bukti',
+            AppColors.primary,
+            _openUploadBukti,
           ),
         );
       }
     } else {
       if (t.status == 'menunggu_verifikasi') {
         buttons.add(
-          _btn(
-            'Tolak',
-            AppColors.danger,
-            () => _showTolakDialog(isBukti: false),
-          ),
+          _btn('Batalkan', AppColors.danger, () {
+            _confirmAndHandleAksi(
+              aksi: 'batal',
+              title: 'Batalkan permintaan?',
+              content: 'Permintaan ini akan dibatalkan.',
+            );
+          }),
         );
+
         buttons.add(
-          _btn('Terima', AppColors.primary, () => _handleAksi('terima')),
+          _btn(
+            'Terima',
+            AppColors.primary,
+            () => _handleAksi('terima'),
+          ),
         );
       } else if (t.status == 'menunggu_pengambilan') {
         buttons.add(
@@ -434,13 +675,30 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           _btn(
             'Tolak Bukti',
             AppColors.danger,
-            () => _showTolakDialog(isBukti: true),
+            _showTolakDialog,
           ),
         );
+
         buttons.add(
-          _btn('Terima Bukti', AppColors.primary, () => _handleAksi('terima')),
+          _btn(
+            'Terima Bukti',
+            AppColors.primary,
+            () => _handleAksi('terima'),
+          ),
         );
       }
+    }
+
+    // Rating hanya tersedia untuk peminjam setelah transaksi selesai.
+    if (widget.isPeminjamView && t.bisaDiberiRating) {
+      buttons.add(
+        _btn(
+          'Beri Rating',
+          AppColors.primary,
+          () => _openRating(t),
+          textColor: AppColors.text,
+        ),
+      );
     }
 
     if (buttons.isEmpty) {
@@ -452,7 +710,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           .map(
             (b) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: SizedBox(width: double.infinity, child: b),
+              child: SizedBox(
+                width: double.infinity,
+                child: b,
+              ),
             ),
           )
           .toList(),
@@ -474,7 +735,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         backgroundColor: color,
         foregroundColor: textColor,
         padding: const EdgeInsets.symmetric(vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
       ),
       onPressed: _isProcessing ? null : onTap,
       child: _isProcessing
@@ -498,9 +761,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         children: [
           SizedBox(
             width: 100,
-            child: Text(label, style: const TextStyle(color: AppColors.muted)),
+            child: Text(
+              label,
+              style: const TextStyle(color: AppColors.muted),
+            ),
           ),
-          const Text(': ', style: TextStyle(color: AppColors.muted)),
+          const Text(
+            ': ',
+            style: TextStyle(color: AppColors.muted),
+          ),
           Expanded(
             child: Text(
               value,
@@ -515,25 +784,90 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
   }
 
-  Widget _placeholder() => Container(
-    width: 80,
-    height: 80,
-    color: AppColors.border,
-    child: const Icon(Icons.image, color: AppColors.muted),
-  );
+  Widget _placeholder() {
+    return Container(
+      width: 80,
+      height: 80,
+      color: AppColors.border,
+      child: const Icon(
+        Icons.image,
+        color: AppColors.muted,
+      ),
+    );
+  }
+
+  // =========================================================
+  // ERROR
+  // =========================================================
 
   Widget _buildError(Object? error) {
-    final msg = error is ApiException ? error.message : 'Gagal memuat detail.';
+    if (error is ApiException && error.statusCode == 401) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.lock_outline,
+                size: 64,
+                color: AppColors.danger,
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Sesi Berakhir',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Sesi login kamu sudah habis. Silakan masuk kembali.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                ),
+                onPressed: () {
+                  Navigator.popUntil(
+                    context,
+                    (route) => route.isFirst,
+                  );
+                },
+                child: const Text('Kembali ke Beranda'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final msg = error is ApiException
+        ? error.message
+        : 'Gagal memuat detail.';
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: AppColors.danger, size: 48),
+          const Icon(
+            Icons.error_outline,
+            color: AppColors.danger,
+            size: 48,
+          ),
           const SizedBox(height: 12),
-          Text(msg, style: const TextStyle(color: AppColors.text)),
+          Text(
+            msg,
+            style: const TextStyle(color: AppColors.text),
+          ),
           const SizedBox(height: 12),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+            ),
             onPressed: _refresh,
             child: const Text('Coba Lagi'),
           ),
@@ -542,8 +876,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
   }
 
+  // =========================================================
+  // FORMAT
+  // =========================================================
+
   String _fmt(DateTime d) {
-    const b = [
+    const months = [
       'Jan',
       'Feb',
       'Mar',
@@ -557,11 +895,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       'Nov',
       'Des',
     ];
-    return '${d.day} ${b[d.month - 1]} ${d.year}';
+
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
 
   String _fmtHarga(String raw) {
     final n = int.tryParse(raw.split('.').first) ?? 0;
+
     return n.toString().replaceAllMapped(
       RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
       (m) => '${m[1]}.',

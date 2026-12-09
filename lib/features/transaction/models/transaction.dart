@@ -77,11 +77,24 @@ class Transaction {
 
   Map<String, dynamic> toJson() => _$TransactionToJson(this);
 
-  int get durasiHari => tanggalSelesai.difference(tanggalMulai).inDays + 1;
+  int get durasiHari {
+    final start = DateTime.utc(
+      tanggalMulai.year,
+      tanggalMulai.month,
+      tanggalMulai.day,
+    );
+    final end = DateTime.utc(
+      tanggalSelesai.year,
+      tanggalSelesai.month,
+      tanggalSelesai.day,
+    );
+    final days = end.difference(start).inDays;
+    return days < 1 ? 1 : days;
+  }
   bool get masihAktif =>
       !const ['selesai', 'dibatalkan', 'ditolak'].contains(status);
   bool get bisaDiberiRating =>
-      status == 'selesai' &&
-      sudahDiberiRating == false &&
-      ratingDilewati == false;
+    status == 'selesai' &&
+    sudahDiberiRating != true &&
+    ratingDilewati != true;
 }
