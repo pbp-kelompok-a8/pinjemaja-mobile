@@ -195,6 +195,12 @@ lib/
         ├── services/
         ├── screens/
         └── widgets/
+test/
+└── features/
+    ├── item/                  # item_module_test.dart
+    ├── search/                # search_module_test.dart
+    ├── chat/                  # chat_module_test.dart
+    └── profile/               # profile_module_test.dart (MockClient: TokenStore, ProfileService, AuthService, ProfileProvider)
 ```
 
 ## Deployment
@@ -275,22 +281,22 @@ Atur alamat server di `lib/config/api_config.dart` (default: server PWS). Untuk 
 
 **Ringkasan fitur:**
 - **Masuk/Daftar** (`AuthScreen`): validasi client (username minimal 4 karakter dan bukan nama dicadangkan, format email, konfirmasi password) dan pesan error server per kolom. Token disimpan di `TokenStore`, dan sesi dipulihkan saat aplikasi dibuka ulang.
-- **Profil Saya**: kartu profil (avatar, username, rating), kontak, alamat, info pembayaran, tarik-untuk-refresh, serta tombol Edit Profil, Etalase Barang Saya (membuka `MyItemsScreen`), Keluar, dan Hapus Akun.
-- **Edit Profil**: unggah/hapus foto (maks 2 MB), bio, nomor HP, alamat bertingkat dari API Wilayah Indonesia, dan info pembayaran dengan validasi lintas kolom.
+- **Profil Saya**: kartu profil (avatar, username, rating), kontak, alamat, info pembayaran, tarik-untuk-refresh, serta tombol Edit Profil, Etalase Barang Saya (membuka `MyItemsScreen`), dan Keluar.
+- **Edit Profil**: unggah/hapus foto (maks 2 MB), bio, nomor HP, alamat bertingkat dari API Wilayah Indonesia, info pembayaran dengan validasi lintas kolom, serta tombol hapus akun.
 - **Hapus Akun**: konfirmasi password, pilihan nonaktifkan atau hapus permanen.
 - **Profil Publik** (`PublicProfileScreen`): tanpa data privat, plus daftar "Barang yang Disewakan".
 - **Cache offline** (stale-while-revalidate): profil tetap tampil dari cache saat offline dengan banner oranye, banner merah untuk error server, dan cache dihapus saat logout, hapus akun, atau 401.
 - **State management**: `ProfileProvider` global yang aman terhadap ganti akun dan request yang selesai belakangan (`_epoch`).
 - **UI**: konten dibatasi 600 px di tablet, animasi Hero pada avatar (Profil Saya ↔ Edit Profil), dan layar yang menyesuaikan keyboard.
-- **Pengujian**: tes API Django (`python manage.py test userprofile`: akses, privasi profil publik, validasi, hapus akun, throttle, autentikasi token). Sisi Flutter diuji manual: ganti akun, offline, hapus akun, tablet, dan build APK release.
+- **Pengujian**: tes API Django (`python manage.py test userprofile`: akses, privasi profil publik, validasi, hapus akun, throttle, autentikasi token). Sisi Flutter: tes unit ProfileService, TokenStore, dan AuthService.status() dengan MockClient (flutter test test/features/profile/), ditambah uji manual: ganti akun, offline, hapus akun, tablet, dan build APK release..
 
 | Masuk/Daftar | Profil Saya | Edit Profil | Profil Publik |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/profile/01_auth.jpg" width="190" alt="Layar masuk dan daftar" /> | <img src="docs/profile/02_my_profile.jpg" width="190" alt="Profil Saya" /> | <img src="docs/profile/03_edit_profile.jpg" width="190" alt="Edit Profil" /> | <img src="docs/profile/04_public_profile.jpg" width="190" alt="Profil Publik" /> |
 
-| Hapus Akun | Mode Offline | Layout Tablet | Hero Avatar | Keyboard |
+| Hapus Akun | Mode Offline | Hero Avatar | Keyboard | Layout Tablet |
 | :---: | :---: | :---: | :---: | :---: |
-| <img src="docs/profile/05_delete_account.jpg" width="190" alt="Dialog hapus akun" /> | <img src="docs/profile/06_offline.jpg" width="190" alt="Cache offline dengan banner" /> | <img src="docs/profile/07_tablet.jpg" width="190" alt="Layout tablet" /> | <img src="docs/profile/08_hero.gif" width="190" alt="Transisi Hero avatar" /> | <img src="docs/profile/09_keyboard.jpg" width="190" alt="Keyboard overflow" /> |
+| <img src="docs/profile/05_delete_account.jpg" width="190" alt="Dialog hapus akun" /> | <img src="docs/profile/06_offline.jpg" width="190" alt="Cache offline dengan banner" /> | <img src="docs/profile/08_hero.gif" width="190" alt="Transisi Hero avatar" /> | <img src="docs/profile/09_keyboard.jpg" width="190" alt="Keyboard overflow" /> | <img src="docs/profile/07_tablet.jpg" width="250" alt="Layout tablet" /> | 
 
 ## Pengungkapan Penggunaan AI (AI Disclosure)
 
