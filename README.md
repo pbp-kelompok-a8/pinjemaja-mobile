@@ -237,7 +237,6 @@ Atur alamat server di `lib/config/api_config.dart` (default: server PWS). Untuk 
 - Cache offline hanya untuk membaca profil; perubahan data butuh koneksi.
 - Layout tablet berupa kolom dengan lebar maksimum 600 px, bukan tata letak dua panel.
 - Transisi Hero avatar bisa berkedip pada koneksi lambat (Edit memakai `NetworkImage`, Profil Saya memakai `CachedNetworkImage`).
-- Layout tablet (kolom maksimum 600 dp) hanya diterapkan di Edit Profil dan Profil Publik. Profil Saya masih melebar penuh di layar lebar.
 - Tidak ada pengecekan ketersediaan username secara real-time (debounce): username yang sudah dipakai baru diketahui setelah menekan Daftar.
 - Tidak ada endpoint ganti password atau pemulihan password, dan email tidak diverifikasi saat registrasi.
 - Profil publik memakai ID pengguna berurutan, sehingga akun bisa dienumerasi (hanya data publik yang terlihat).
