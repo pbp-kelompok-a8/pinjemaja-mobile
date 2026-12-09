@@ -65,8 +65,9 @@ class TransactionTabScreen extends StatelessWidget {
   }
 
   Widget _buildTab(String title, int count) {
-  return Tab(
-    text: count > 0 ? '$title ($count)' : title,
-  );
-}
+    final displayCount = count > 99 ? '99+' : '$count';
+    return Tab(
+      text: count > 0 ? '$title ($displayCount)' : title,
+    );
+  }
 }
