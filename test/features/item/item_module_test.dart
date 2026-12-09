@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -17,6 +18,8 @@ import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart'
 import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/profile_cache.dart';
+import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
+import 'package:pinjem_aja_mobile/features/transaction/services/api_client.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -98,6 +101,20 @@ class _StubAuthService extends AuthService {
 class _NoopProfileCache extends ProfileCache {
   @override
   Future<void> clearAll() async {}
+}
+
+// Wrapper untuk widget test yang membutuhkan provider notifikasi transaksi.
+Widget _buildTestApp({required Widget home}) {
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider(
+        create: (_) => TransactionNotificationProvider(
+          ApiClient(TokenStore()),
+        ),
+      ),
+    ],
+    child: MaterialApp(home: home),
+  );
 }
 
 void main() {
@@ -395,7 +412,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
+        _buildTestApp(
           home: ItemListScreen(
             title: 'Item',
             icon: Icons.inventory_2_outlined,
@@ -449,13 +466,20 @@ void main() {
         baseUrl: 'http://localhost:8000',
       );
 
-      await tester.pumpWidget(MaterialApp(home: MyItemsScreen(service: service)));
+      await tester.pumpWidget(
+        _buildTestApp(home: MyItemsScreen(service: service)),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Masuk dulu untuk mengelola etalase barangmu.'), findsOneWidget);
 
       loggedIn = true;
       await tester.pumpWidget(
-        MaterialApp(key: UniqueKey(), home: MyItemsScreen(service: service)),
+        _buildTestApp(
+          home: MyItemsScreen(
+            key: UniqueKey(),
+            service: service,
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Kamera Fujifilm'), findsOneWidget);
@@ -489,7 +513,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
+        _buildTestApp(
           home: ItemFormScreen(
             service: service,
             onPickImages: () async => [
@@ -570,7 +594,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: ItemHomeScreen(service: service)),
+        _buildTestApp(home: ItemHomeScreen(service: service)),
       );
       await tester.pumpAndSettle();
 
@@ -623,7 +647,9 @@ void main() {
         baseUrl: 'http://localhost:8000',
       );
 
-      await tester.pumpWidget(MaterialApp(home: MyItemsScreen(service: service)));
+      await tester.pumpWidget(
+        _buildTestApp(home: MyItemsScreen(service: service)),
+      );
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Hapus'));
@@ -670,6 +696,11 @@ void main() {
           providers: [
             Provider<TokenStore>(create: (_) => TokenStore()),
             ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider(
+              create: (_) => TransactionNotificationProvider(
+                ApiClient(TokenStore()),
+              ),
+            ),
           ],
           child: MaterialApp(
             home: ItemDetailScreen(itemId: 'item-1', service: service),
@@ -713,6 +744,11 @@ void main() {
           providers: [
             Provider<TokenStore>.value(value: tokens),
             ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider(
+              create: (_) => TransactionNotificationProvider(
+                ApiClient(TokenStore()),
+              ),
+            ),
           ],
           child: MaterialApp(
             home: ItemDetailScreen(itemId: 'item-1', service: service),
@@ -759,6 +795,11 @@ void main() {
           providers: [
             Provider<TokenStore>.value(value: tokens),
             ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider(
+              create: (_) => TransactionNotificationProvider(
+                ApiClient(TokenStore()),
+              ),
+            ),
           ],
           child: MaterialApp(
             home: ItemFormScreen(
@@ -822,7 +863,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(home: ItemFormScreen(service: service)),
+        _buildTestApp(
+          home: ItemFormScreen(service: service),
+        ),
       );
 
       // Kirim form kosong: semua field wajib harus menampilkan pesan error
