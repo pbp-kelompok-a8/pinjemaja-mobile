@@ -694,7 +694,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       buttons.add(
         _btn(
           'Beri Rating',
-          AppColors.accent,
+          AppColors.primary,
           () => _openRating(t),
           textColor: AppColors.text,
         ),
