@@ -231,6 +231,11 @@ Atur alamat server di `lib/config/api_config.dart` (default: server PWS). Untuk 
 - Cache offline hanya untuk membaca profil; perubahan data butuh koneksi.
 - Layout tablet berupa kolom dengan lebar maksimum 600 px, bukan tata letak dua panel.
 - Transisi Hero avatar bisa berkedip pada koneksi lambat (Edit memakai `NetworkImage`, Profil Saya memakai `CachedNetworkImage`).
+- Layout tablet (kolom maksimum 600 dp) hanya diterapkan di Edit Profil dan Profil Publik. Profil Saya masih melebar penuh di layar lebar.
+- Tidak ada pengecekan ketersediaan username secara real-time (debounce): username yang sudah dipakai baru diketahui setelah menekan Daftar.
+- Tidak ada endpoint ganti password atau pemulihan password, dan email tidak diverifikasi saat registrasi.
+- Profil publik memakai ID pengguna berurutan, sehingga akun bisa dienumerasi (hanya data publik yang terlihat).
+- Throttle memakai cache per proses, sehingga hitungan tidak dibagi antarworker.
 - Dokumentasi API berupa README; belum ada Swagger/Redoc.
 
 ## Tangkapan Layar & Demo Modul
@@ -281,11 +286,11 @@ Atur alamat server di `lib/config/api_config.dart` (default: server PWS). Untuk 
 
 | Masuk/Daftar | Profil Saya | Edit Profil | Profil Publik |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/profile/01_auth.png" width="190" alt="Layar masuk dan daftar" /> | <img src="docs/profile/02_my_profile.png" width="190" alt="Profil Saya" /> | <img src="docs/profile/03_edit_profile.png" width="190" alt="Edit Profil" /> | <img src="docs/profile/04_public_profile.png" width="190" alt="Profil Publik" /> |
+| <img src="docs/profile/01_auth.jpg" width="190" alt="Layar masuk dan daftar" /> | <img src="docs/profile/02_my_profile.jpg" width="190" alt="Profil Saya" /> | <img src="docs/profile/03_edit_profile.jpg" width="190" alt="Edit Profil" /> | <img src="docs/profile/04_public_profile.jpg" width="190" alt="Profil Publik" /> |
 
-| Hapus Akun | Mode Offline | Layout Tablet | Hero Avatar (GIF) |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/profile/05_delete_account.png" width="190" alt="Dialog hapus akun" /> | <img src="docs/profile/06_offline.png" width="190" alt="Cache offline dengan banner" /> | <img src="docs/profile/07_tablet.png" width="190" alt="Layout tablet" /> | <img src="docs/profile/08_hero.gif" width="190" alt="Transisi Hero avatar" /> |
+| Hapus Akun | Mode Offline | Layout Tablet | Hero Avatar | Keyboard |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/profile/05_delete_account.jpg" width="190" alt="Dialog hapus akun" /> | <img src="docs/profile/06_offline.jpg" width="190" alt="Cache offline dengan banner" /> | <img src="docs/profile/07_tablet.jpg" width="190" alt="Layout tablet" /> | <img src="docs/profile/08_hero.gif" width="190" alt="Transisi Hero avatar" /> | <img src="docs/profile/09_keyboard.jpg" width="190" alt="Keyboard overflow" /> |
 
 ## Pengungkapan Penggunaan AI (AI Disclosure)
 
@@ -323,7 +328,7 @@ Atur alamat server di `lib/config/api_config.dart` (default: server PWS). Untuk 
 
 ### Modul Profil & Autentikasi (`userprofile` — Khanyfatul)
 
-- **Alat yang digunakan:** Claude (Anthropic) melalui antarmuka chat claude.ai sebagai asisten untuk merancang endpoint DRF, `ProfileProvider`, layar Flutter, tes Django, pesan commit, serta deskripsi dan draf komentar review Pull Request; serta **GitHub Copilot Code Review** dan peer review anggota tim (Della, Joceline, Fatma) pada Pull Request.
+- **Alat yang digunakan:** Claude (Anthropic) melalui antarmuka chat claude.ai sebagai asisten untuk merancang endpoint DRF, `ProfileProvider`, layar Flutter, tes Django, dan pesan commit; serta **GitHub Copilot Code Review** untuk review.
 - **Tujuan penggunaan:** Mempercepat penulisan boilerplate (serializer, service, provider), menyusun patch kecil per commit, menyiapkan skenario uji manual dan tes API, serta memeriksa kode terhadap temuan review.
 - **Strategi prompt:** Konteks proyek dan aturan kerja ditulis di awal setiap chat. AI diminta meminta file terkini (bukan menebak isi repositori, nama field, atau status merge), memberi perubahan sebagai potongan kecil dengan letak yang jelas, satu masalah per commit, dan setiap keluaran diverifikasi lewat `flutter analyze`, `python manage.py check`, tes, serta uji manual di perangkat.
 
