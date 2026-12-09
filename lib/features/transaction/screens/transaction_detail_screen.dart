@@ -72,6 +72,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       await context
           .read<TransactionNotificationProvider>()
           .refreshCount();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Transaksi berhasil diperbarui.')),
       );
@@ -201,18 +202,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           .showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
-
-  Future<void> _openRating(Transaction t) async {
-    final done = await showDialog<bool>(
-      context: context,
-      builder: (_) => RatingDialog(
-        transaksiId: t.id,
-        namaPemilik: t.pemilikDetail?.namaLengkap ?? t.pemilikUsername,
-      ),
-    );
-    if (done == true) await _refresh();
-  }
-
   // =========================================================
   // BUILD
   // =========================================================

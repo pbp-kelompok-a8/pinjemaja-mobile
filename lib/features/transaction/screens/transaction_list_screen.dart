@@ -13,7 +13,6 @@ import 'package:pinjem_aja_mobile/features/chat/widgets/chat_status.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/transaction/providers/transaction_notification.dart';
-import 'package:pinjem_aja_mobile/features/transaction/widgets/rating_dialog.dart';
 
 class TransactionListScreen extends StatefulWidget {
   const TransactionListScreen({
